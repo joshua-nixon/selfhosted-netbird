@@ -1,0 +1,19 @@
+{
+  "folders": [
+    {
+      "path": "."
+    }
+  ],
+  "extensions": {
+    "recommendations": []
+  },
+  "settings": {
+    "explorer.compactFolders": false,
+    "editor.indentSize": 2,
+    "editor.tabSize": 2,
+    "editor.formatOnSave": true,
+    "explorer.fileNesting.enabled": true,
+    "files.exclude": {},
+    "files.associations": {}
+  },
+}

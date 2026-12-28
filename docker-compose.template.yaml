@@ -1,4 +1,23 @@
+name: selfhosted-netbird
+
 services:
+
+  # Volume backup service for Docker volumes
+  volume-backup:
+    image: offen/docker-volume-backup:v2
+    container_name: netbird-volume-backup
+    restart: unless-stopped
+    environment:
+      - AZURE_STORAGE_CONTAINER_NAME=__AZURE_STORAGE_CONTAINER_NAME__
+      - AZURE_STORAGE_ACCOUNT_NAME=__AZURE_STORAGE_ACCOUNT_NAME__
+      - AZURE_STORAGE_PRIMARY_ACCOUNT_KEY=__AZURE_STORAGE_PRIMARY_ACCOUNT_KEY__
+      - BACKUP_CRON_EXPRESSION=0 * * * *
+      - BACKUP_RETENTION_DAYS=14
+      - BACKUP_EXCLUDE_REGEXP=GeoLite2-City_[0-9]{8}[.]mmdb
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - netbird_state:/backup/netbird_state:ro
+
   # Traefik reverse proxy (automatic TLS via Let's Encrypt)
   traefik:
     image: traefik:v3.7.18
@@ -46,8 +65,8 @@ services:
       - '80:80'
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock:ro
-      - ./data/letsencrypt:/letsencrypt
-      - ./traefik-dynamic.yaml:/etc/traefik/dynamic.yaml:ro
+      - tls_certificates:/letsencrypt
+      - ${PWD}/traefik-dynamic.yaml:/etc/traefik/dynamic.yaml:ro
     logging:
       driver: "json-file"
       options:
@@ -98,9 +117,8 @@ services:
     ports:
       - '3478:3478/udp'
     volumes:
-      - ./data/netbird:/var/lib/netbird
-      - ./config.yaml:/etc/netbird/config.yaml:ro
-    command: ["--config", "/etc/netbird/config.yaml"]
+      - netbird_state:/var/lib/netbird
+      - ${PWD}/config.yaml:/etc/netbird/config.yaml:ro
     labels:
       - traefik.enable=true
       # gRPC router (needs h2c backend for HTTP/2 cleartext)
@@ -148,9 +166,9 @@ services:
       crowdsec:
         condition: service_healthy
     env_file:
-      - ./proxy.env
+      - ${PWD}/proxy.env
     volumes:
-      - ./data/proxy-certs:/certs
+      - proxy_certificates:/certs
     labels:
       # TCP passthrough for any unmatched domain (proxy handles its own TLS)
       - traefik.enable=true
@@ -175,12 +193,11 @@ services:
     environment:
       COLLECTIONS: "crowdsecurity/linux crowdsecurity/appsec-virtual-patching crowdsecurity/appsec-generic-rules"
       DISABLE_ONLINE_API: "true"
-    env_file:
-      - ./crowdsec.env
+      BOUNCER_KEY_netbird_dashboard: "__CROWDSEC_BOUNCER_KEY__"
     volumes:
-      - ./data/crowdsec-config:/etc/crowdsec
-      - ./appsec.yaml:/etc/crowdsec/acquis.d/appsec.yaml:ro
-      - ./data/crowdsec-data:/var/lib/crowdsec/data
+      - crowdsec_configuration:/etc/crowdsec
+      - crowdsec_db:/var/lib/crowdsec/data
+      - ${PWD}/crowdsec/acquis.d:/etc/crowdsec/acquis.d:ro
     healthcheck:
       test: ["CMD-SHELL", "cscli lapi status >/dev/null 2>&1 && bash -c '</dev/tcp/127.0.0.1/7422'"]
       interval: 10s
@@ -194,6 +211,13 @@ services:
       options:
         max-size: "500m"
         max-file: "2"
+
+volumes:
+  tls_certificates:
+  netbird_state:
+  proxy_certificates:
+  crowdsec_configuration:
+  crowdsec_db:
 
 networks:
   netbird:

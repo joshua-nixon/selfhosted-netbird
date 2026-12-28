@@ -1,0 +1,11 @@
+{
+  "name": "selfhosted-netbird",
+  "build": {
+    "dockerfile": "Dockerfile"
+  },
+  "mounts": [
+    "source=/var/run/docker.sock,target=/var/run/docker.sock,type=bind"
+  ],
+  "remoteUser": "root",
+  "postCreateCommand": "sudo /bin/bash .devcontainer/post-create.sh"
+}
